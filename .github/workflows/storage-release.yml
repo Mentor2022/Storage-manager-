@@ -62,10 +62,43 @@ jobs:
             ((.reminder // {}) | type == "object") and
             (((.reminder.below // 10) | type == "number" and . >= 1 and . <= 50)) and
             (((.reminder.on // true) | type == "boolean")) and
-            (((.bin.days // 7) | type == "number" and . >= 1 and . <= 60))
+            (((.bin.days // 7) | type == "number" and . >= 1 and . <= 60)) and
+            ((.battery // {}) | type == "object") and
+            ((.tracker // {}) | type == "object") and
+            ((.update // {}) | type == "object")
           ' >/dev/null || { echo "bad config_json"; exit 1; }
           # keep only the keys we know, so nothing else can reach the app
-          printf '%s' "$CONFIG_JSON" | jq -c '{v: 1, features: ((.features // {}) | with_entries(select(.key | IN("large","duplicates","junk","whatsapp","downloads","screenshots","safety","email","apps","bin","similar","smart","compress","report","rules")))), reminder: {on: (.reminder.on // true), below: ((.reminder.below // 10) | floor)}, bin: {days: ((.bin.days // 7) | floor)}}' > "$RUNNER_TEMP/config.json"
+          printf '%s' "$CONFIG_JSON" | jq -c '{
+            v: 1,
+            features: ((.features // {}) | with_entries(select(.key | IN(
+              "large","duplicates","junk","whatsapp","downloads","screenshots","safety","email","apps","bin",
+              "theft","tracker","similar","smart","compress","report","rules","battery"
+            )))),
+            reminder: {on: (.reminder.on // true), below: ((.reminder.below // 10) | floor)},
+            bin: {days: ((.bin.days // 7) | floor)},
+            battery: {
+              alarms: ((.battery.alarms // true) == true),
+              full: ((.battery.full // true) == true),
+              low: ((.battery.low // true) == true),
+              over: ((.battery.over // true) == true),
+              plug: ((.battery.plug // true) == true),
+              low_pct: ((.battery.low_pct // 20) | floor),
+              over_min: ((.battery.over_min // 15) | floor),
+              sound: ((.battery.sound // 2) | floor),
+              msg: ((.battery.msg // {}) | with_entries(select(.value | type == "string")) | map_values(.[0:120]))
+            },
+            tracker: {
+              url: ((.tracker.url // "") | tostring | .[0:200]),
+              buy: ((.tracker.buy // "") | tostring | .[0:300]),
+              phone: ((.tracker.phone // "") | tostring | .[0:20]),
+              email: ((.tracker.email // "") | tostring | .[0:80]),
+              prices: ((.tracker.prices // "") | tostring | .[0:300])
+            },
+            update: {
+              on: ((.update.on // false) == true),
+              url: ((.update.url // "") | tostring | .[0:200])
+            }
+          }' > "$RUNNER_TEMP/config.json"
           cat "$RUNNER_TEMP/config.json"
           printf '%s' "$RELEASE_NOTES" | head -c 2000 > "$RUNNER_TEMP/notes.txt"
 
