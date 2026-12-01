@@ -66,7 +66,8 @@ jobs:
             ((.premium // {}) | type == "object") and
             ((.safety // {}) | type == "object") and
             ((.tracker // {}) | type == "object") and
-            ((.update // {}) | type == "object")
+            ((.update // {}) | type == "object") and
+            ((.share // {}) | type == "object")
           ' >/dev/null || { echo "bad config_json"; exit 1; }
           # keep only the keys we know, so nothing else can reach the app
           printf '%s' "$CONFIG_JSON" | jq -c '{
@@ -118,6 +119,9 @@ jobs:
             update: {
               on: (if (.update.on|type)=="boolean" then .update.on else false end),
               url: ((.update.url // "") | tostring | .[0:200])
+            },
+            share: {
+              url: ((.share.url // "") | tostring | .[0:200])
             }
           }' > "$RUNNER_TEMP/config.json"
           cat "$RUNNER_TEMP/config.json"
