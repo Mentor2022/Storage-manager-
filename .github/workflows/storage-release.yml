@@ -68,6 +68,7 @@ jobs:
             ((.tracker // {}) | type == "object") and
             ((.update // {}) | type == "object")
           ' >/dev/null || { echo "bad config_json"; exit 1; }
+          # keep only the keys we know, so nothing else can reach the app
           printf '%s' "$CONFIG_JSON" | jq -c '{
             v: 1,
             features: ((.features // {}) | with_entries(select(.key | IN(
@@ -92,7 +93,16 @@ jobs:
             },
             premium: {
               buy: ((.premium.buy // "") | tostring | .[0:300]),
-              text: ((.premium.text // "") | tostring | .[0:200])
+              text: ((.premium.text // "") | tostring | .[0:200]),
+              paystack: ((.premium.paystack // false) == true),
+              currency: ((.premium.currency // "NGN") | tostring | .[0:8]),
+              url: ((.premium.url // "") | tostring | .[0:200]),
+              plans: ((.premium.plans // []) | if type == "array" then [.[] | {
+                  id: ((.id // "") | tostring | .[0:20]),
+                  label: ((.label // "") | tostring | .[0:40]),
+                  days: ((.days // 0) | (try floor catch 0)),
+                  price: ((.price // 0) | (try tonumber catch 0))
+                }] else [] end)
             },
             safety: {
               url: ((.safety.url // "") | tostring | .[0:200]),
