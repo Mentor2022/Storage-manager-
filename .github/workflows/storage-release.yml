@@ -35,7 +35,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Values are passed through env, never pasted into shell commands
     env:
       BUILD_ID: ${{ inputs.build_id }}
       APP_NAME: ${{ inputs.app_name }}
@@ -60,32 +59,44 @@ jobs:
             (.v == 1) and
             ((.features // {}) | type == "object" and all(.[]; type == "boolean")) and
             ((.reminder // {}) | type == "object") and
-            (((.reminder.below // 10) | type == "number" and . >= 1 and . <= 50)) and
-            (((.reminder.on // true) | type == "boolean")) and
-            (((.bin.days // 7) | type == "number" and . >= 1 and . <= 60)) and
+            (.reminder.below == null or ((.reminder.below|type)=="number" and .reminder.below >= 1 and .reminder.below <= 50)) and
+            (.reminder.on == null or (.reminder.on|type)=="boolean") and
+            (.bin.days == null or ((.bin.days|type)=="number" and .bin.days >= 1 and .bin.days <= 60)) and
             ((.battery // {}) | type == "object") and
+            ((.premium // {}) | type == "object") and
+            ((.safety // {}) | type == "object") and
             ((.tracker // {}) | type == "object") and
             ((.update // {}) | type == "object")
           ' >/dev/null || { echo "bad config_json"; exit 1; }
-          # keep only the keys we know, so nothing else can reach the app
           printf '%s' "$CONFIG_JSON" | jq -c '{
             v: 1,
             features: ((.features // {}) | with_entries(select(.key | IN(
               "large","duplicates","junk","whatsapp","downloads","screenshots","safety","email","apps","bin",
               "theft","tracker","similar","smart","compress","report","rules","battery"
             )))),
-            reminder: {on: (.reminder.on // true), below: ((.reminder.below // 10) | floor)},
+            reminder: {
+              on: (if (.reminder.on|type)=="boolean" then .reminder.on else true end),
+              below: ((.reminder.below // 10) | floor)
+            },
             bin: {days: ((.bin.days // 7) | floor)},
             battery: {
-              alarms: ((.battery.alarms // true) == true),
-              full: ((.battery.full // true) == true),
-              low: ((.battery.low // true) == true),
-              over: ((.battery.over // true) == true),
-              plug: ((.battery.plug // true) == true),
+              alarms: (if (.battery.alarms|type)=="boolean" then .battery.alarms else true end),
+              full: (if (.battery.full|type)=="boolean" then .battery.full else true end),
+              low: (if (.battery.low|type)=="boolean" then .battery.low else true end),
+              over: (if (.battery.over|type)=="boolean" then .battery.over else true end),
+              plug: (if (.battery.plug|type)=="boolean" then .battery.plug else true end),
               low_pct: ((.battery.low_pct // 20) | floor),
               over_min: ((.battery.over_min // 15) | floor),
               sound: ((.battery.sound // 2) | floor),
               msg: ((.battery.msg // {}) | with_entries(select(.value | type == "string")) | map_values(.[0:120]))
+            },
+            premium: {
+              buy: ((.premium.buy // "") | tostring | .[0:300]),
+              text: ((.premium.text // "") | tostring | .[0:200])
+            },
+            safety: {
+              url: ((.safety.url // "") | tostring | .[0:200]),
+              police: ((.safety.police // "") | tostring | .[0:20])
             },
             tracker: {
               url: ((.tracker.url // "") | tostring | .[0:200]),
@@ -95,7 +106,7 @@ jobs:
               prices: ((.tracker.prices // "") | tostring | .[0:300])
             },
             update: {
-              on: ((.update.on // false) == true),
+              on: (if (.update.on|type)=="boolean" then .update.on else false end),
               url: ((.update.url // "") | tostring | .[0:200])
             }
           }' > "$RUNNER_TEMP/config.json"
@@ -106,7 +117,6 @@ jobs:
 
       - name: Find the project
         run: |
-          # Either the project sits in the repo, or it comes as ONE zip file in the repo
           if ls ./*.zip >/dev/null 2>&1; then
             n=$(ls ./*.zip | wc -l)
             [ "$n" -eq 1 ] || { echo "ERROR: found $n zip files ($(ls ./*.zip | tr '\n' ' ')). Keep exactly one zip in the repo."; exit 1; }
